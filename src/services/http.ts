@@ -39,7 +39,10 @@ export async function apiFetch<T>(
   const body = await parseJsonSafely(res);
 
   if (!res.ok) {
-    throw new HttpError('Request failed', res.status, body);
+    const message = typeof body === 'string'
+      ? body
+      : 'Request failed';
+    throw new HttpError(message, res.status, body);
   }
   return body as T;
 }

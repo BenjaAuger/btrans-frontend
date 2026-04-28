@@ -14,6 +14,8 @@ npm install
 
 - Copia `.env.example` a `.env` y ajusta `VITE_API_BASE_URL`.
 
+> Dev recomendado: usar `VITE_API_BASE_URL="/api"` y el proxy de Vite redirige a `http://localhost:3030` para evitar problemas de CORS.
+
 ## Ejecutar
 
 ```bash
@@ -22,8 +24,8 @@ npm run dev
 
 ## Qué incluye (mientras no hay BD)
 
-- Pantalla “Preview de cálculo de flete” que llama `POST /api/trips/preview`.
-- Campo opcional para pegar JWT (cuando el backend esté con auth funcionando).
+- Pantalla de **Auth** (login) que llama `POST /api/auth/login` y prueba `GET /api/auth/me`.
+- Pantalla “Preview de cálculo de flete” que llama `POST /api/trips/preview` (requiere JWT).
 
 # React + TypeScript + Vite
 

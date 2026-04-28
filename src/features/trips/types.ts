@@ -1,4 +1,6 @@
 export type TripPreviewRequest = {
+  origin?: string;
+  destination?: string;
   kmOutbound: number;
   kmReturn: number;
   kmPerLiter: number;
@@ -8,9 +10,15 @@ export type TripPreviewRequest = {
   baseSalaryCost: number;
   machineCostPerKm: number;
   tiresCostPerKm: number;
+  machineAndTiresCost?: number;
   ownerProfitPct: number;
   driverPct: number;
   cargoKg?: number;
+  insuranceCost: number;
+  breakdownReserveCost: number;
+  oilMaintenanceCost: number;
+  truckMaintenanceCost: number;
+  trailerMaintenanceCost: number;
 };
 
 export type TripPreviewResponse = {
@@ -22,6 +30,12 @@ export type TripPreviewResponse = {
     viaticCost: number;
     baseSalaryCost: number;
     machineAndTiresCost: number;
+    insuranceCost: number;
+    breakdownReserveCost: number;
+    oilMaintenanceCost: number;
+    truckMaintenanceCost: number;
+    trailerMaintenanceCost: number;
+    truckFixedCosts: number;
   };
   totals: {
     totalCosts: number;
@@ -33,6 +47,8 @@ export type TripPreviewResponse = {
     ownerProfitPct: number;
     driverPct: number;
     cargoKg: number | null;
+    origin?: string | null;
+    destination?: string | null;
   };
 };
 

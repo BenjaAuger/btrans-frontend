@@ -51,19 +51,17 @@
 }
 
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
   min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+  display: block;
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  background:
+    radial-gradient(1200px 600px at 10% 0%, rgba(170, 59, 255, 0.08), transparent 55%),
+    radial-gradient(900px 500px at 90% 10%, rgba(170, 59, 255, 0.06), transparent 50%),
+    var(--bg);
 }
 
 h1,
