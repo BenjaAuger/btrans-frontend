@@ -2,26 +2,48 @@ import { useEffect, useMemo, useState } from 'react';
 import { HttpError } from '../../services/http';
 import { createDriver, deleteDriver, listDrivers, updateDriver } from './api';
 import type { CreateDriverRequest, Driver } from './types';
+import { listTrucks } from '../trucks/api';
+import type { Truck } from '../trucks/types';
 
-function defaultCreateForm(): CreateDriverRequest {
+type DriverForm = {
+  rut: string;
+  name: string;
+  phone: string;
+  email: string;
+  truckId: string;
+  viaticCostDefault: string;
+  baseSalaryCostDefault: string;
+};
+
+function toNumberOrUndefined(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function defaultCreateForm(): DriverForm {
   return {
     rut: '',
     name: '',
     phone: '',
     email: '',
     truckId: '',
+    viaticCostDefault: '',
+    baseSalaryCostDefault: '',
   };
 }
 
 export function DriversPanel({ token }: { token: string }) {
   const [items, setItems] = useState<Driver[]>([]);
+  const [trucks, setTrucks] = useState<Truck[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [createForm, setCreateForm] = useState<CreateDriverRequest>(() =>
+  const [createForm, setCreateForm] = useState<DriverForm>(() =>
     defaultCreateForm(),
   );
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<Partial<CreateDriverRequest>>({});
+  const [editForm, setEditForm] = useState<Partial<DriverForm>>({});
 
   const tokenTrimmed = token.trim();
   const canUseApi = tokenTrimmed.length > 0;
@@ -31,8 +53,12 @@ export function DriversPanel({ token }: { token: string }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await listDrivers(tokenTrimmed);
-      setItems(res);
+      const [driversRes, trucksRes] = await Promise.all([
+        listDrivers(tokenTrimmed),
+        listTrucks(tokenTrimmed),
+      ]);
+      setItems(driversRes);
+      setTrucks(trucksRes);
     } catch (err) {
       if (err instanceof HttpError) {
         setError(`HTTP ${err.status}: ${JSON.stringify(err.body)}`);
@@ -51,6 +77,12 @@ export function DriversPanel({ token }: { token: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tokenTrimmed]);
 
+  const trucksById = useMemo(() => {
+    const map = new Map<string, Truck>();
+    for (const t of trucks) map.set(t.id, t);
+    return map;
+  }, [trucks]);
+
   async function onCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!canUseApi) return;
@@ -67,6 +99,11 @@ export function DriversPanel({ token }: { token: string }) {
       if (phone) payload.phone = phone;
       if (email) payload.email = email;
       if (truckId) payload.truckId = truckId;
+
+      const viaticCostDefault = toNumberOrUndefined(createForm.viaticCostDefault);
+      const baseSalaryCostDefault = toNumberOrUndefined(createForm.baseSalaryCostDefault);
+      if (viaticCostDefault !== undefined) payload.viaticCostDefault = viaticCostDefault;
+      if (baseSalaryCostDefault !== undefined) payload.baseSalaryCostDefault = baseSalaryCostDefault;
 
       await createDriver(payload, tokenTrimmed);
       setCreateForm(defaultCreateForm());
@@ -97,6 +134,10 @@ export function DriversPanel({ token }: { token: string }) {
       phone: item.phone ?? '',
       email: item.email ?? '',
       truckId: item.truckId ?? '',
+      viaticCostDefault:
+        item.viaticCostDefault == null ? '' : String(item.viaticCostDefault),
+      baseSalaryCostDefault:
+        item.baseSalaryCostDefault == null ? '' : String(item.baseSalaryCostDefault),
     });
   }
 
@@ -119,7 +160,16 @@ export function DriversPanel({ token }: { token: string }) {
       const truckId = editForm.truckId?.trim();
       if (phone) payload.phone = phone;
       if (email) payload.email = email;
-      if (truckId) payload.truckId = truckId;
+      payload.truckId = truckId || undefined;
+
+      if (editForm.viaticCostDefault !== undefined) {
+        const n = toNumberOrUndefined(editForm.viaticCostDefault);
+        if (n !== undefined) payload.viaticCostDefault = n;
+      }
+      if (editForm.baseSalaryCostDefault !== undefined) {
+        const n = toNumberOrUndefined(editForm.baseSalaryCostDefault);
+        if (n !== undefined) payload.baseSalaryCostDefault = n;
+      }
 
       await updateDriver(editingId, payload, tokenTrimmed);
       cancelEdit();
@@ -212,11 +262,51 @@ export function DriversPanel({ token }: { token: string }) {
               />
             </label>
             <label style={{ display: 'grid', gap: 6 }}>
-              <span style={{ fontSize: 12, opacity: 0.8 }}>TruckId (opcional)</span>
-              <input
+              <span style={{ fontSize: 12, opacity: 0.8 }}>Camión (opcional)</span>
+              <select
                 value={createForm.truckId ?? ''}
                 onChange={(e) => setCreateForm((s) => ({ ...s, truckId: e.target.value }))}
-                placeholder="uuid"
+                disabled={!canUseApi || loading}
+                style={{
+                  padding: 10,
+                  borderRadius: 10,
+                  border: '1px solid #333',
+                  background: '#0f0f0f',
+                  color: '#fff',
+                }}
+              >
+                <option value="">Sin asignar</option>
+                {trucks.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.model} ({t.patent})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <label style={{ display: 'grid', gap: 6 }}>
+              <span style={{ fontSize: 12, opacity: 0.8 }}>Viático default (CLP)</span>
+              <input
+                value={createForm.viaticCostDefault}
+                onChange={(e) =>
+                  setCreateForm((s) => ({ ...s, viaticCostDefault: e.target.value }))
+                }
+                type="number"
+                min={0}
+                style={{ padding: 10, borderRadius: 10, border: '1px solid #333' }}
+              />
+            </label>
+            <label style={{ display: 'grid', gap: 6 }}>
+              <span style={{ fontSize: 12, opacity: 0.8 }}>Sueldo base default (CLP)</span>
+              <input
+                value={createForm.baseSalaryCostDefault}
+                onChange={(e) =>
+                  setCreateForm((s) => ({ ...s, baseSalaryCostDefault: e.target.value }))
+                }
+                type="number"
+                min={0}
                 style={{ padding: 10, borderRadius: 10, border: '1px solid #333' }}
               />
             </label>
@@ -322,11 +412,51 @@ export function DriversPanel({ token }: { token: string }) {
                 />
               </label>
               <label style={{ display: 'grid', gap: 6 }}>
-                <span style={{ fontSize: 12, opacity: 0.8 }}>TruckId</span>
-                <input
+                <span style={{ fontSize: 12, opacity: 0.8 }}>Camión</span>
+                <select
                   value={editForm.truckId ?? ''}
                   onChange={(e) => setEditForm((s) => ({ ...s, truckId: e.target.value }))}
-                  placeholder="uuid"
+                  disabled={!canUseApi || loading}
+                  style={{
+                    padding: 10,
+                    borderRadius: 10,
+                    border: '1px solid #333',
+                    background: '#0f0f0f',
+                    color: '#fff',
+                  }}
+                >
+                  <option value="">Sin asignar</option>
+                  {trucks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.model} ({t.patent})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontSize: 12, opacity: 0.8 }}>Viático default (CLP)</span>
+                <input
+                  value={editForm.viaticCostDefault ?? ''}
+                  onChange={(e) =>
+                    setEditForm((s) => ({ ...s, viaticCostDefault: e.target.value }))
+                  }
+                  type="number"
+                  min={0}
+                  style={{ padding: 10, borderRadius: 10, border: '1px solid #333' }}
+                />
+              </label>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontSize: 12, opacity: 0.8 }}>Sueldo base default (CLP)</span>
+                <input
+                  value={editForm.baseSalaryCostDefault ?? ''}
+                  onChange={(e) =>
+                    setEditForm((s) => ({ ...s, baseSalaryCostDefault: e.target.value }))
+                  }
+                  type="number"
+                  min={0}
                   style={{ padding: 10, borderRadius: 10, border: '1px solid #333' }}
                 />
               </label>
@@ -341,7 +471,9 @@ export function DriversPanel({ token }: { token: string }) {
                 <th style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>RUT</th>
                 <th style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>Nombre</th>
                 <th style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>Email</th>
-                <th style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>TruckId</th>
+                <th style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>Camión</th>
+                <th style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>Viático</th>
+                <th style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>Sueldo base</th>
                 <th style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>Acciones</th>
               </tr>
             </thead>
@@ -351,7 +483,18 @@ export function DriversPanel({ token }: { token: string }) {
                   <td style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>{d.rut}</td>
                   <td style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>{d.name}</td>
                   <td style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>{d.email ?? ''}</td>
-                  <td style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>{d.truckId ?? ''}</td>
+                  <td style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                    {d.truckId ? (
+                      (() => {
+                        const t = trucksById.get(d.truckId ?? '');
+                        return t ? `${t.model} (${t.patent})` : d.truckId;
+                      })()
+                    ) : (
+                      ''
+                    )}
+                  </td>
+                  <td style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>{d.viaticCostDefault ?? ''}</td>
+                  <td style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>{d.baseSalaryCostDefault ?? ''}</td>
                   <td style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                       <button
@@ -375,7 +518,7 @@ export function DriversPanel({ token }: { token: string }) {
               ))}
               {items.length === 0 && (
                 <tr>
-                  <td colSpan={5} style={{ padding: 10, opacity: 0.7 }}>
+                  <td colSpan={7} style={{ padding: 10, opacity: 0.7 }}>
                     {canUseApi ? 'Sin choferes.' : 'Ingresa con JWT para ver choferes.'}
                   </td>
                 </tr>

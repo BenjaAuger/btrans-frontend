@@ -36,3 +36,24 @@ export async function setGlobalParameter(
   });
 }
 
+export async function deleteGlobalParameterCurrent(
+  key: string,
+  token: string,
+): Promise<{ deleted: boolean }> {
+  const qs = new URLSearchParams({ key });
+  return apiFetch<{ deleted: boolean }>(`/parameters/global/current?${qs.toString()}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
+export async function deleteGlobalParameterById(
+  id: string,
+  token: string,
+): Promise<{ deleted: boolean }> {
+  return apiFetch<{ deleted: boolean }>(`/parameters/global/${id}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+

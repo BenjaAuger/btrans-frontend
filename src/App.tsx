@@ -6,6 +6,8 @@ import { DriversPanel } from './features/drivers/DriversPanel';
 import { ParametersPanel } from './features/parameters/ParametersPanel';
 import { TrucksPanel } from './features/trucks/TrucksPanel';
 import { tripPreview } from './features/trips/api';
+import { CreateTripPanel } from './features/trips/CreateTripPanel';
+import { TripsHistoryPanel } from './features/trips/TripsHistoryPanel';
 import type { TripPreviewRequest, TripPreviewResponse } from './features/trips/types';
 import type { AuthMeResponse } from './features/auth/types';
 import { clearToken, loadToken, saveToken } from './lib/storage';
@@ -18,12 +20,16 @@ function toNumber(value: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+function roundInt(value: number): number {
+  return Math.round(value);
+}
+
 export default function App() {
   const [token, setToken] = useState(() => loadToken() ?? '');
   const [me, setMe] = useState<AuthMeResponse | null>(null);
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
   const [view, setView] = useState<
-    'preview' | 'trucks' | 'drivers' | 'assignments' | 'calendar' | 'parameters'
+    'createTrip' | 'tripsHistory' | 'preview' | 'trucks' | 'drivers' | 'assignments' | 'calendar' | 'parameters'
   >('preview');
   const [form, setForm] = useState<TripPreviewRequest>({
     origin: '',
@@ -35,10 +41,10 @@ export default function App() {
     tollsCost: 0,
     viaticCost: 0,
     baseSalaryCost: 0,
-    machineCostPerKm: 0,
-    tiresCostPerKm: 0,
+    machineAndTiresCost: 0,
     ownerProfitPct: 35,
     driverPct: 8,
+    driverCargoCost: 0,
     cargoKg: 0,
     insuranceCost: 0,
     breakdownReserveCost: 0,
@@ -56,12 +62,7 @@ export default function App() {
   const kmTotal = useMemo(() => form.kmOutbound + form.kmReturn, [form]);
   const showKg = form.cargoKg !== undefined;
   const [showMath, setShowMath] = useState(false);
-  const [machineCostsUnit, setMachineCostsUnit] = useState<'perTrip' | 'perKm'>(
-    'perTrip',
-  );
-  const machineAndTiresCostPerKm = form.machineCostPerKm + form.tiresCostPerKm;
-  const machineAndTiresCostPerTrip =
-    form.machineAndTiresCost ?? 0;
+  const machineAndTiresCostPerTrip = form.machineAndTiresCost;
   const [truckCostsUnit, setTruckCostsUnit] = useState<'perTrip' | 'perKm'>(
     'perTrip',
   );
@@ -135,19 +136,10 @@ export default function App() {
     setResult(null);
     try {
       const truckCostsMultiplier = truckCostsUnit === 'perKm' ? kmTotal : 1;
-      const machineCostsMultiplier = machineCostsUnit === 'perKm' ? kmTotal : 1;
       const req: TripPreviewRequest = {
         ...form,
         origin: form.origin?.trim() || undefined,
         destination: form.destination?.trim() || undefined,
-        // Mandamos el costo de máquina+neumáticos como en el Excel (por viaje),
-        // pero mantenemos soporte por km si se selecciona.
-        machineAndTiresCost:
-          machineCostsUnit === 'perTrip'
-            ? machineAndTiresCostPerTrip
-            : machineAndTiresCostPerKm * machineCostsMultiplier,
-        machineCostPerKm: 0,
-        tiresCostPerKm: 0,
         insuranceCost: form.insuranceCost * truckCostsMultiplier,
         breakdownReserveCost: form.breakdownReserveCost * truckCostsMultiplier,
         oilMaintenanceCost: form.oilMaintenanceCost * truckCostsMultiplier,
@@ -242,6 +234,20 @@ export default function App() {
         <div className="nav">
           <button
             type="button"
+            className={`navBtn ${view === 'createTrip' ? 'navBtnActive' : ''}`}
+            onClick={() => setView('createTrip')}
+          >
+            Crear viaje
+          </button>
+          <button
+            type="button"
+            className={`navBtn ${view === 'tripsHistory' ? 'navBtnActive' : ''}`}
+            onClick={() => setView('tripsHistory')}
+          >
+            Historial de viajes
+          </button>
+          <button
+            type="button"
             className={`navBtn ${view === 'preview' ? 'navBtnActive' : ''}`}
             onClick={() => setView('preview')}
           >
@@ -296,6 +302,8 @@ export default function App() {
         <div className="pageHeader">
           <div>
             <h1 className="pageTitle">
+              {view === 'createTrip' && 'Crear viaje'}
+              {view === 'tripsHistory' && 'Historial de viajes'}
               {view === 'preview' && 'Preview'}
               {view === 'trucks' && 'Camiones'}
               {view === 'drivers' && 'Choferes'}
@@ -304,6 +312,8 @@ export default function App() {
               {view === 'parameters' && 'Parámetros'}
             </h1>
             <p className="pageHint">
+              {view === 'createTrip' && 'Crea un viaje con chofer+camión, precarga parámetros y permite edición.'}
+              {view === 'tripsHistory' && 'Listado y filtros de viajes creados.'}
               {view === 'preview' && 'Prueba rápida del cálculo vía API.'}
               {view === 'trucks' && 'CRUD de camiones (JWT requerido).'}
               {view === 'drivers' && 'CRUD de choferes (JWT requerido).'}
@@ -315,6 +325,8 @@ export default function App() {
           <div className="chip">API: {tokenTrimmed ? 'Conectado' : 'Sin token'}</div>
         </div>
 
+        {view === 'createTrip' && <CreateTripPanel token={token} />}
+        {view === 'tripsHistory' && <TripsHistoryPanel token={token} />}
         {view === 'preview' && (
           <form onSubmit={onSubmit} style={{ display: 'grid', gap: 12 }}>
             <section
@@ -394,26 +406,6 @@ export default function App() {
               }}
             >
               <h2 style={{ marginTop: 0, fontSize: 16 }}>Costos / Parámetros</h2>
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, opacity: 0.9 }}>
-                  <input
-                    type="radio"
-                    name="machineCostsUnit"
-                    checked={machineCostsUnit === 'perTrip'}
-                    onChange={() => setMachineCostsUnit('perTrip')}
-                  />
-                  Gastos máquina+neumáticos por viaje (CLP)
-                </label>
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, opacity: 0.9 }}>
-                  <input
-                    type="radio"
-                    name="machineCostsUnit"
-                    checked={machineCostsUnit === 'perKm'}
-                    onChange={() => setMachineCostsUnit('perKm')}
-                  />
-                  Gastos máquina+neumáticos por km (CLP/km)
-                </label>
-              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
                 <label style={{ display: 'grid', gap: 6 }}>
                   <span style={{ fontSize: 12, opacity: 0.8 }}>Rendimiento (km/l)</span>
@@ -483,17 +475,13 @@ export default function App() {
                   />
                 </label>
                 <label style={{ display: 'grid', gap: 6 }}>
-                  <span style={{ fontSize: 12, opacity: 0.8 }}>
-                    Gastos máquina + neumáticos ({machineCostsUnit === 'perKm' ? 'CLP/km' : 'CLP'})
-                  </span>
+                  <span style={{ fontSize: 12, opacity: 0.8 }}>Gastos máquina + neumáticos (CLP por viaje)</span>
                   <input
-                    value={machineCostsUnit === 'perKm' ? machineAndTiresCostPerKm : machineAndTiresCostPerTrip}
+                    value={machineAndTiresCostPerTrip}
                     onChange={(e) =>
                       setForm((s) => ({
                         ...s,
-                        ...(machineCostsUnit === 'perKm'
-                          ? { machineCostPerKm: toNumber(e.target.value), tiresCostPerKm: 0 }
-                          : { machineAndTiresCost: toNumber(e.target.value) }),
+                        machineAndTiresCost: toNumber(e.target.value),
                       }))
                     }
                     type="number"
@@ -527,6 +515,18 @@ export default function App() {
                     type="number"
                     min={0}
                     max={100}
+                    style={{ padding: 10, borderRadius: 10, border: '1px solid #333' }}
+                  />
+                </label>
+                <label style={{ display: 'grid', gap: 6 }}>
+                  <span style={{ fontSize: 12, opacity: 0.8 }}>Carga chofer (CLP)</span>
+                  <input
+                    value={form.driverCargoCost}
+                    onChange={(e) =>
+                      setForm((s) => ({ ...s, driverCargoCost: toNumber(e.target.value) }))
+                    }
+                    type="number"
+                    min={0}
                     style={{ padding: 10, borderRadius: 10, border: '1px solid #333' }}
                   />
                 </label>
@@ -686,11 +686,7 @@ export default function App() {
                     {(() => {
                       const liters = kmTotal / form.kmPerLiter;
                       const fuelCost = liters * form.fuelPricePerLiter;
-                      const machineCostsMultiplier = machineCostsUnit === 'perKm' ? kmTotal : 1;
-                      const machineAndTiresCost =
-                        machineCostsUnit === 'perTrip'
-                          ? machineAndTiresCostPerTrip
-                          : machineAndTiresCostPerKm * machineCostsMultiplier;
+                      const machineAndTiresCost = machineAndTiresCostPerTrip;
                       const truckMultiplier = truckCostsUnit === 'perKm' ? kmTotal : 1;
                       const truckFixedCosts =
                         (form.insuranceCost +
@@ -698,13 +694,15 @@ export default function App() {
                           form.oilMaintenanceCost +
                           form.truckMaintenanceCost +
                           form.trailerMaintenanceCost) * truckMultiplier;
-                      const totalCosts =
+                      const baseCosts =
                         fuelCost +
                         form.tollsCost +
                         form.viaticCost +
                         form.baseSalaryCost +
                         machineAndTiresCost +
                         truckFixedCosts;
+                      const cargoExtraCost = form.driverCargoCost;
+                      const totalCosts = baseCosts + cargoExtraCost;
                       const suggestedPrice =
                         totalCosts * (1 + form.ownerProfitPct / 100);
                       const driverPayment =
@@ -715,35 +713,35 @@ export default function App() {
                         <>
                           <div>
                             litersRequired = {kmTotal} / {form.kmPerLiter} ={' '}
-                            {liters.toFixed(3)}
+                            {roundInt(liters)}
                           </div>
                           <div>
-                            fuelCost = {liters.toFixed(3)} * {form.fuelPricePerLiter}{' '}
-                            = {Math.round(fuelCost)}
+                            fuelCost = {roundInt(liters)} * {form.fuelPricePerLiter}{' '}
+                            = {roundInt(fuelCost)}
                           </div>
                           <div>
-                            machineAndTiresCost = {machineAndTiresCostPerKm} * {kmTotal}{' '}
-                            = {Math.round(machineAndTiresCost)}
+                            machineAndTiresCost = {roundInt(machineAndTiresCost)}
                           </div>
                           <div>
                             truckFixedCosts = (insurance+breakdown+oil+truck+trailer){' '}
-                            * {truckMultiplier} = {Math.round(truckFixedCosts)}
+                            * {truckMultiplier} = {roundInt(truckFixedCosts)}
                           </div>
                           <div>
                             totalCosts = fuel + tolls + viatic + baseSalary + machineAndTires + truckFixedCosts ={' '}
-                            {Math.round(totalCosts)}
+                            {roundInt(totalCosts)}
                           </div>
+                          <div>cargoExtraCost = {roundInt(cargoExtraCost)}</div>
                           <div>
                             suggestedPrice = totalCosts * (1 + {form.ownerProfitPct}/100) ={' '}
-                            {Math.round(suggestedPrice)}
+                            {roundInt(suggestedPrice)}
                           </div>
                           <div>
                             driverPayment = suggestedPrice * ({form.driverPct}/100) ={' '}
-                            {Math.round(driverPayment)}
+                            {roundInt(driverPayment)}
                           </div>
                           <div>
                             ownerNetProfit = suggestedPrice - totalCosts - driverPayment ={' '}
-                            {Math.round(ownerNetProfit)}
+                            {roundInt(ownerNetProfit)}
                           </div>
                           {result && (
                             <div style={{ marginTop: 6, opacity: 0.85 }}>
@@ -765,7 +763,7 @@ export default function App() {
         {view === 'drivers' && <DriversPanel token={token} />}
         {view === 'assignments' && <AssignmentsPanel token={token} />}
         {view === 'calendar' && <CalendarPanel token={token} />}
-        {view === 'parameters' && <ParametersPanel token={token} />}
+        {view === 'parameters' && <ParametersPanel token={token} onUnauthorized={onLogout} />}
       </main>
     </div>
   );

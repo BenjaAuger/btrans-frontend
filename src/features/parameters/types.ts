@@ -2,8 +2,8 @@ export type GlobalParameter = {
   id: string;
   key: string;
   value: string;
-  effectiveFrom?: string;
-  effectiveTo?: string | null;
+  validFrom?: string;
+  validTo?: string | null;
   createdAt?: string;
 };
 
